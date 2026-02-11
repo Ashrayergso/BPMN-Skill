@@ -12,10 +12,14 @@ Every BPMN 2.0 file for Bizagi Modeler import must follow this structure:
   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bpsim="http://www.bpsim.org/schemas/2.0"
   id="Definitions_1"
   targetNamespace="http://bpmn.io/schema/bpmn"
-  exporter="Crisis24_BPMN_Generator"
-  exporterVersion="1.0">
+  exporter="Crisis24_PSG_BPMN_Generator"
+  exporterVersion="2.0">
+
+  <!-- Optional: Resource definitions (for simulation resource assignment) -->
+  <resource name="GSOC Analyst" id="resource_GSOC_Analyst"/>
 
   <!-- Optional: Collaboration (required when using Pools) -->
   <collaboration id="Collaboration_1">
@@ -33,6 +37,19 @@ Every BPMN 2.0 file for Bizagi Modeler import must follow this structure:
       <!-- Shape and Edge definitions with coordinates -->
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
+
+  <!-- Optional: BPSim 2.0 Simulation Data -->
+  <relationship type="BPSimData">
+    <extensionElements>
+      <bpsim:BPSimData>
+        <bpsim:Scenario id="S1" name="Scenario 1">
+          <!-- Scenario parameters, element parameters, calendars -->
+        </bpsim:Scenario>
+      </bpsim:BPSimData>
+    </extensionElements>
+    <source>Definitions_1</source>
+    <target>Definitions_1</target>
+  </relationship>
 
 </definitions>
 ```
@@ -606,5 +623,445 @@ Extended Attributes cannot be included in BPMN 2.0 XML. After importing, add the
     "Add Estimated Duration (Number) to all Tasks",
     "Add Decision Criteria (Text Area) to all Gateways"
   ]
+}
+```
+
+---
+
+## Resources and Performers
+
+Resources represent named pools of people or systems that can be assigned to tasks. They are defined at the top level of the BPMN definitions and referenced from tasks via `<performer>` elements.
+
+### Resource Definition (XML)
+
+```xml
+<definitions ...>
+  <resource name="GSOC Analyst" id="resource_GSOC_Analyst"/>
+  <resource name="Duty Manager" id="resource_Duty_Manager"/>
+
+  <collaboration>...</collaboration>
+
+  <process ...>
+    <manualTask id="Task_1" name="Get Issue Description">
+      <performer>
+        <resourceRef>resource_GSOC_Analyst</resourceRef>
+      </performer>
+      <incoming>Flow_1</incoming>
+      <outgoing>Flow_2</outgoing>
+    </manualTask>
+  </process>
+</definitions>
+```
+
+### Resource JSON Schema
+
+Resources are defined as a top-level `resources` array. Each element that needs a performer includes a `performer` field referencing a resource `id`:
+
+```json
+{
+  "resources": [
+    {"id": "resource_GSOC_Analyst", "name": "GSOC Analyst"},
+    {"id": "resource_Duty_Manager", "name": "Duty Manager"}
+  ],
+  "elements": [
+    {
+      "id": "Task_1",
+      "type": "manualTask",
+      "name": "Get Issue Description",
+      "lane": "Lane_Analyst",
+      "performer": "resource_GSOC_Analyst"
+    }
+  ]
+}
+```
+
+**Naming convention**: Resource IDs should use the format `resource_Role_Name` with underscores replacing spaces (e.g., `resource_Front_Office`, `resource_1st_Level_Support`).
+
+---
+
+## BPSim 2.0 Simulation Support
+
+The generator supports embedding BPSim 2.0 simulation data directly in the BPMN XML file via the `<relationship type="BPSimData">` section. This allows Bizagi Modeler (and other BPSim-compatible tools) to run process simulations with timing, routing, resource, and cost parameters.
+
+### XML Structure Overview
+
+BPSim data is embedded inside a `<relationship>` element at the end of the `<definitions>`, after the `<bpmndi:BPMNDiagram>`:
+
+```xml
+<definitions xmlns:bpsim="http://www.bpsim.org/schemas/2.0" ...>
+  <!-- resources, collaboration, process, diagram -->
+
+  <relationship type="BPSimData">
+    <extensionElements>
+      <bpsim:BPSimData>
+        <bpsim:Scenario id="S1" name="Scenario 1" author="Analyst Name">
+          <bpsim:ScenarioParameters replication="3" baseTimeUnit="min">
+            <bpsim:Start>
+              <bpsim:DateTimeParameter value="2026-01-01T09:00:00"/>
+            </bpsim:Start>
+            <bpsim:Duration>
+              <bpsim:DurationParameter value="PT40H"/>
+            </bpsim:Duration>
+          </bpsim:ScenarioParameters>
+
+          <bpsim:ElementParameters elementRef="StartEvent_1">
+            <!-- parameters for this element -->
+          </bpsim:ElementParameters>
+
+          <bpsim:Calendar id="C1" name="day-shift">
+            <!-- iCalendar content -->
+          </bpsim:Calendar>
+        </bpsim:Scenario>
+
+        <bpsim:Scenario id="S2" inherits="S1" name="Scenario 2">
+          <!-- inherits S1 and overrides/adds parameters -->
+        </bpsim:Scenario>
+      </bpsim:BPSimData>
+    </extensionElements>
+    <source>Definitions_1</source>
+    <target>Definitions_1</target>
+  </relationship>
+</definitions>
+```
+
+### Scenario Parameters
+
+| Attribute | Type | Example | Description |
+|-----------|------|---------|-------------|
+| `replication` | integer | `3` | Number of simulation replications to run |
+| `baseTimeUnit` | string | `min` | Time unit for all time values (`s`, `min`, `h`) |
+| `baseResultFrequency` | ISO 8601 duration | `PT8H` | How often to collect intermediate results |
+| `baseResultFrequencyCumul` | boolean | `true` | Whether results are cumulative |
+| `seed` | integer | `12345` | Random seed for reproducibility |
+| `traceOutput` | boolean | `false` | Enable detailed trace logging |
+
+Child elements of `<ScenarioParameters>`:
+
+| Element | Content | Description |
+|---------|---------|-------------|
+| `<Start>` | `<DateTimeParameter value="2026-01-01T09:00:00"/>` | Simulation start time |
+| `<Duration>` | `<DurationParameter value="PT40H"/>` | Total simulation duration |
+| `<Warmup>` | `<DurationParameter value="P7D"/>` | Warmup period (results discarded) |
+
+### Scenario Inheritance
+
+Scenarios can inherit from another scenario using the `inherits` attribute. The child scenario inherits all parameters and can override or add new ones:
+
+```json
+{
+  "scenarios": [
+    {"id": "S1", "name": "Control perspective", "scenarioParameters": {...}, "elementParameters": [...]},
+    {"id": "S2", "inherits": "S1", "name": "Temporal perspective", "elementParameters": [...]}
+  ]
+}
+```
+
+### Element Parameters
+
+Element parameters attach simulation data to specific BPMN elements by referencing their `id`. Each `<ElementParameters>` can contain one or more parameter perspectives:
+
+```xml
+<bpsim:ElementParameters elementRef="Task_Triage">
+  <bpsim:TimeParameters>...</bpsim:TimeParameters>
+  <bpsim:ControlParameters>...</bpsim:ControlParameters>
+  <bpsim:ResourceParameters>...</bpsim:ResourceParameters>
+  <bpsim:CostParameters>...</bpsim:CostParameters>
+  <bpsim:PropertyParameters>...</bpsim:PropertyParameters>
+</bpsim:ElementParameters>
+```
+
+### Time Parameters
+
+Specify processing durations and timing for tasks and processes:
+
+| Parameter | Use On | Description |
+|-----------|--------|-------------|
+| `processingTime` | Tasks | Time to complete the activity |
+| `waitTime` | Tasks, Resources | Time waiting for resources |
+| `transferTime` | Tasks | Time to transfer work item |
+| `queueTime` | Tasks | Time spent in queue |
+| `setupTime` | Tasks | Preparation time before processing |
+| `validationTime` | Tasks | Time for validation/review |
+| `reworkTime` | Tasks | Time for rework if needed |
+| `lagTime` | Flows | Delay time on sequence flows |
+| `duration` | Processes | Total process duration |
+| `elapsedTime` | Processes | Wall-clock time for process |
+
+Each time parameter can contain:
+- `resultRequests` -- what statistics to collect: `"min"`, `"max"`, `"mean"`, `"count"`, `"sum"`
+- `distribution` -- a distribution or fixed value for the parameter
+
+```json
+{
+  "timeParameters": {
+    "processingTime": {
+      "resultRequests": ["min", "max", "mean"],
+      "distribution": {
+        "type": "truncatedNormal",
+        "max": 1000,
+        "mean": 20,
+        "min": 0,
+        "standardDeviation": 5
+      }
+    },
+    "elapsedTime": {
+      "resultRequests": ["min", "max", "mean"]
+    }
+  }
+}
+```
+
+### Control Parameters
+
+Govern routing, triggering, and flow probabilities:
+
+| Parameter | Use On | Description |
+|-----------|--------|-------------|
+| `interTriggerTimer` | Start Events | Time between arrivals (triggering frequency) |
+| `triggerCount` | Events | Count of triggers/activations |
+| `probability` | Sequence Flows | Routing probability from gateways (0-100) |
+| `condition` | Sequence Flows | Expression-based routing condition |
+
+```json
+{
+  "controlParameters": {
+    "interTriggerTimer": {
+      "distribution": {"type": "triangular", "max": 30, "min": 10, "mode": 16}
+    },
+    "triggerCount": {
+      "resultRequests": ["count"]
+    },
+    "probability": {
+      "value": 60
+    },
+    "condition": {
+      "expression": "getProperty('severity') > 3"
+    }
+  }
+}
+```
+
+**Gateway routing probabilities**: Set `probability` on the **sequence flows** leaving an exclusive gateway. Values should sum to 100 across all outgoing flows:
+
+```json
+[
+  {"elementRef": "Flow_High", "controlParameters": {"probability": {"value": 25}}},
+  {"elementRef": "Flow_Medium", "controlParameters": {"probability": {"value": 45}}},
+  {"elementRef": "Flow_Low", "controlParameters": {"probability": {"value": 30}}}
+]
+```
+
+### Resource Parameters
+
+Define resource quantities, assignments, and availability:
+
+| Parameter | Use On | Description |
+|-----------|--------|-------------|
+| `quantity` | Resources | Number of resource units available |
+| `selection` | Tasks | Expression to select a resource for a task |
+| `availability` | Resources | When the resource is available |
+| `role` | Resources | Role assignment |
+
+```json
+{
+  "resourceParameters": {
+    "quantity": {
+      "values": [
+        {"value": 0},
+        {"value": 8, "validFor": "C1"},
+        {"value": 4, "validFor": "C2"}
+      ]
+    },
+    "selection": {
+      "expression": "getResource('resource_GSOC_Analyst', 1)"
+    }
+  }
+}
+```
+
+The `validFor` attribute references a Calendar ID, allowing resource quantities to vary by shift/schedule.
+
+### Cost Parameters
+
+Assign cost values to activities:
+
+| Parameter | Description |
+|-----------|-------------|
+| `fixedCost` | One-time fixed cost per execution |
+| `unitCost` | Cost per unit of processing time |
+
+```json
+{
+  "costParameters": {
+    "fixedCost": {"value": 50.0},
+    "unitCost": {"value": 25.0, "resultRequests": ["sum"]}
+  }
+}
+```
+
+### Property Parameters
+
+Define custom properties and queue metrics:
+
+```json
+{
+  "propertyParameters": {
+    "properties": [
+      {
+        "name": "noOfIssues",
+        "type": "int",
+        "distribution": {"type": "truncatedNormal", "max": 10, "mean": 2, "min": 1, "standardDeviation": 1}
+      }
+    ],
+    "queueLength": {
+      "resultRequests": ["mean"]
+    }
+  }
+}
+```
+
+### Distribution Types
+
+Distributions specify how values are sampled during simulation:
+
+| JSON Type | XML Element | Parameters | Example |
+|-----------|------------|------------|---------|
+| `truncatedNormal` | `<TruncatedNormalDistribution>` | `max`, `mean`, `min`, `standardDeviation` | Processing times with bounded variation |
+| `triangular` | `<TriangularDistribution>` | `max`, `min`, `mode` | Arrival rates with known min/max/peak |
+| `normal` | `<NormalDistribution>` | `mean`, `standardDeviation` | Unbounded normal distribution |
+| `uniform` | `<UniformDistribution>` | `max`, `min` | Equal probability across range |
+| `poisson` | `<PoissonDistribution>` | `mean` | Event count distributions |
+| `exponential` | `<ExponentialDistribution>` | `mean` | Time between random events |
+| `negativeExponential` | `<NegativeExponentialDistribution>` | `mean` | Inter-arrival times |
+| `erlang` | `<ErlangDistribution>` | `mean`, `k` | Sum of exponential stages |
+| `gamma` | `<GammaDistribution>` | `shape`, `scale` | Flexible skewed distribution |
+| `lognormal` | `<LogNormalDistribution>` | `mean`, `standardDeviation` | Right-skewed positive values |
+
+Fixed-value parameter types:
+
+| JSON Type | XML Element | Fields | Example |
+|-----------|------------|--------|---------|
+| `duration` | `<DurationParameter>` | `value` (ISO 8601) | `{"type": "duration", "value": "PT30M"}` |
+| `floating` | `<FloatingParameter>` | `value` (number) | `{"type": "floating", "value": 0.73}` |
+| `numeric` | `<NumericParameter>` | `value`, optional `validFor` | `{"type": "numeric", "value": 8, "validFor": "C1"}` |
+| `dateTime` | `<DateTimeParameter>` | `value` (ISO 8601) | `{"type": "dateTime", "value": "2026-01-01T09:00:00"}` |
+| `expression` | `<ExpressionParameter>` | `value` (XPath) | `{"type": "expression", "value": "getResource('res', 1)"}` |
+| `boolean` | `<BooleanParameter>` | `value` | `{"type": "boolean", "value": true}` |
+| `string` | `<StringParameter>` | `value` | `{"type": "string", "value": "high"}` |
+
+### Calendar Definitions
+
+Calendars define time-varying schedules using iCalendar format. Resources and parameters can reference calendars via the `validFor` attribute:
+
+```json
+{
+  "calendars": [
+    {
+      "id": "C1",
+      "name": "day-shift-6am-2pm",
+      "icalendar": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20260101T060000\nDTEND:20260101T140000\nRRULE:FREQ=DAILY\nEND:VEVENT\nPRODID:BPMN Generator\nVERSION:2.0\nEND:VCALENDAR"
+    },
+    {
+      "id": "C2",
+      "name": "night-shift-10pm-6am",
+      "icalendar": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20260101T220000\nDTEND:20260102T060000\nRRULE:FREQ=DAILY\nEND:VEVENT\nPRODID:BPMN Generator\nVERSION:2.0\nEND:VCALENDAR"
+    }
+  ]
+}
+```
+
+Calendar-varying resource quantities allow different staffing levels per shift:
+
+```json
+{
+  "elementRef": "resource_GSOC_Analyst",
+  "resourceParameters": {
+    "quantity": {
+      "values": [
+        {"value": 0},
+        {"value": 8, "validFor": "C1"},
+        {"value": 3, "validFor": "C2"}
+      ]
+    }
+  }
+}
+```
+
+### Complete Simulation JSON Example
+
+This example matches the Loan Process v2.0.0 pattern from the Examples directory:
+
+```json
+{
+  "processName": "Loan Approval Process",
+  "processId": "Process_1",
+  "lanes": [],
+  "elements": [],
+  "flows": [],
+  "simulation": {
+    "scenarios": [
+      {
+        "id": "default",
+        "name": "Loan Process Simulation",
+        "author": "Process Analyst",
+        "scenarioParameters": {
+          "replication": 3,
+          "baseTimeUnit": "min",
+          "baseResultFrequency": "PT8H",
+          "baseResultFrequencyCumul": true,
+          "start": "2026-01-01T09:00:00",
+          "duration": "PT40H"
+        },
+        "elementParameters": [
+          {
+            "elementRef": "Process_1",
+            "timeParameters": {
+              "processingTime": {
+                "resultRequests": ["min", "max", "mean", "count"]
+              }
+            },
+            "controlParameters": {
+              "triggerCount": {"resultRequests": ["count"]}
+            }
+          },
+          {
+            "elementRef": "StartEvent_1",
+            "controlParameters": {
+              "interTriggerTimer": {
+                "distribution": {"type": "triangular", "max": 30, "min": 10, "mode": 16}
+              },
+              "triggerCount": {"resultRequests": ["count"]}
+            }
+          },
+          {
+            "elementRef": "Task_Review",
+            "timeParameters": {
+              "processingTime": {
+                "distribution": {"type": "truncatedNormal", "max": 1000, "mean": 20, "min": 0, "standardDeviation": 1}
+              }
+            }
+          },
+          {
+            "elementRef": "Flow_Approved",
+            "controlParameters": {
+              "probability": {"value": 73}
+            }
+          },
+          {
+            "elementRef": "Flow_Rejected",
+            "controlParameters": {
+              "probability": {"value": 27}
+            }
+          },
+          {
+            "elementRef": "EndEvent_1",
+            "controlParameters": {
+              "triggerCount": {"resultRequests": ["count"]}
+            }
+          }
+        ]
+      }
+    ]
+  }
 }
 ```

@@ -37,6 +37,34 @@ This reference contains pre-defined process templates for common Crisis24 PSG Gl
 - Gateways: Decision Criteria, Escalation Matrix Reference
 - Process: Process Owner, SLA Target, Compliance Requirements
 
+**Simulation Data (optional)**:
+
+Resources:
+- resource_GSOC_Analyst: GSOC Analyst (quantity: 8 day shift, 3 night shift)
+- resource_Duty_Manager: Duty Manager (quantity: 2)
+- resource_Intel_Team: Intel Team (quantity: 4)
+- resource_Client_Services: Client Services (quantity: 3)
+
+Scenario Parameters:
+- Replication: 5, Base time unit: min, Duration: P7D (one week), Start: Monday 0800
+
+Element Parameters:
+- Start Event (Alert Received): InterTriggerTimer = Triangular(5, 15, 10) min
+- Log Incident: ProcessingTime = TruncatedNormal(mean=5, sd=1, min=0, max=30) min
+- Triage and Classify: ProcessingTime = TruncatedNormal(mean=8, sd=2, min=0, max=60) min
+- Gateway "Severity Level?":
+  - Critical/High path: Probability = 15
+  - Medium path: Probability = 45
+  - Low path: Probability = 40
+- Escalate to Duty Manager: ProcessingTime = TruncatedNormal(mean=12, sd=3, min=0, max=120) min
+- Conduct Threat Assessment: ProcessingTime = TruncatedNormal(mean=30, sd=8, min=0, max=240) min
+- Notify Client: ProcessingTime = Duration(PT5M)
+- Develop Response Plan: ProcessingTime = TruncatedNormal(mean=25, sd=5, min=0, max=180) min
+- Gateway "Approved?": Yes = 80, No = 20
+- Execute Response Plan: ProcessingTime = TruncatedNormal(mean=45, sd=15, min=0, max=480) min
+- Document Resolution: ProcessingTime = TruncatedNormal(mean=15, sd=3, min=0, max=60) min
+- End Events: TriggerCount = ResultRequest(count)
+
 ---
 
 ## Template 2: Travel Security Request
@@ -152,6 +180,29 @@ This reference contains pre-defined process templates for common Crisis24 PSG Gl
 10. TASK (Script): Log Handover Complete [Incoming Shift Lead]
 11. END: Handover Complete
 
+**Simulation Data (optional)**:
+
+Resources:
+- resource_Outgoing_Shift_Lead: Outgoing Shift Lead (quantity: 1)
+- resource_Incoming_Shift_Lead: Incoming Shift Lead (quantity: 1)
+- resource_GSOC_Manager: GSOC Manager (quantity: 1)
+
+Scenario Parameters:
+- Replication: 3, Base time unit: min, Duration: PT8H, Start: shift-end time
+
+Element Parameters:
+- Start Event (Timer): InterTriggerTimer = Duration(PT8H) (once per shift)
+- Compile Shift Summary: ProcessingTime = TruncatedNormal(mean=15, sd=3, min=5, max=40) min
+- Review Active Cases: ProcessingTime = TruncatedNormal(mean=10, sd=3, min=2, max=30) min
+- Update Case Status: ProcessingTime = TruncatedNormal(mean=8, sd=2, min=2, max=20) min
+- Prepare Handover Brief: ProcessingTime = TruncatedNormal(mean=10, sd=2, min=3, max=25) min
+- Conduct Verbal Handover: ProcessingTime = TruncatedNormal(mean=20, sd=5, min=10, max=45) min
+- Acknowledge Handover: ProcessingTime = Duration(PT2M)
+- Gateway "Outstanding Critical Items?": Yes = 30, No = 70
+- Brief GSOC Manager: ProcessingTime = TruncatedNormal(mean=10, sd=3, min=3, max=30) min
+- Verify System Access: ProcessingTime = TruncatedNormal(mean=5, sd=1, min=2, max=15) min
+- End Events: TriggerCount = ResultRequest(count)
+
 ---
 
 ## Template 6: Vendor/Subcontractor Activation
@@ -228,3 +279,71 @@ This reference contains pre-defined process templates for common Crisis24 PSG Gl
 | Vendor Management | Third-party vendor coordination |
 | Finance | Budget approval, payment processing |
 | Quality Assurance | Process compliance, audit |
+
+---
+
+## Common Simulation Patterns for GSOC Processes
+
+### Arrival Rates (InterTriggerTimer on Start Events)
+
+| Alert Type | Distribution | Parameters | Notes |
+|------------|-------------|------------|-------|
+| High-volume alerts | Triangular | min=1, mode=2, max=5 min | Automated feeds, sensors |
+| Standard incidents | Triangular | min=10, mode=15, max=30 min | Phone/email reports |
+| Low-frequency events | Duration | PT2H | Scheduled checks |
+| Shift-based trigger | Duration | PT8H | Once per shift |
+| Daily scheduled | Duration | P1D | Daily reports |
+
+### Task Processing Times (typical GSOC)
+
+| Task Category | Distribution | Parameters (minutes) |
+|--------------|-------------|---------------------|
+| Quick triage/classification | TruncatedNormal | mean=5, sd=2, min=0, max=30 |
+| Incident logging | TruncatedNormal | mean=5, sd=1, min=1, max=20 |
+| Detailed assessment | TruncatedNormal | mean=30, sd=8, min=5, max=120 |
+| Report writing/documentation | TruncatedNormal | mean=45, sd=15, min=10, max=180 |
+| Client notification (automated) | Duration | PT1M |
+| Client notification (manual) | TruncatedNormal | mean=10, sd=3, min=2, max=30 |
+| Manager review/approval | TruncatedNormal | mean=15, sd=5, min=3, max=60 |
+| Intel research | TruncatedNormal | mean=60, sd=20, min=15, max=240 |
+| Verbal handover/briefing | TruncatedNormal | mean=20, sd=5, min=10, max=45 |
+| System verification | TruncatedNormal | mean=5, sd=1, min=1, max=15 |
+
+### Gateway Probabilities (typical patterns)
+
+| Gateway Type | Path | Probability |
+|-------------|------|-------------|
+| Severity triage | Critical | 10 |
+| | High | 15 |
+| | Medium | 40 |
+| | Low | 35 |
+| Approval gateway | Approved | 80 |
+| | Rejected | 20 |
+| Escalation decision | Escalate | 25 |
+| | Handle locally | 75 |
+| Threat confirmation | Confirmed | 60 |
+| | False alarm | 40 |
+| Outstanding items check | Yes (items pending) | 30 |
+| | No (all clear) | 70 |
+
+### Typical GSOC Staffing (Resource Quantities)
+
+| Role | Day Shift | Night Shift | Weekend |
+|------|-----------|-------------|---------|
+| GSOC Analyst | 8 | 3 | 4 |
+| Duty Manager | 2 | 1 | 1 |
+| Intel Analyst | 4 | 1 | 2 |
+| Client Services | 3 | 1 | 1 |
+| EP Team Lead | 2 | 1 | 1 |
+| Comms Team | 2 | 1 | 1 |
+
+### Scenario Design Patterns
+
+**Pattern 1: Single Scenario (Basic)**
+One scenario with processing times and routing probabilities. Good for initial analysis.
+
+**Pattern 2: Multi-Scenario with Inheritance**
+Base scenario (S1) with control/routing parameters. Scenario S2 inherits S1 and adds time parameters. Scenario S3 inherits S1 and adds resource parameters with calendar-varying quantities. Matches the Technical Support v2.0.0 example pattern.
+
+**Pattern 3: Shift-Based Analysis**
+Define two calendars (day-shift C1, night-shift C2). Set different resource quantities per calendar using `validFor`. Run with warmup period to stabilize. Useful for staffing optimization.
